@@ -12,19 +12,22 @@ const fmt=n=>(+n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFrac
 const int=n=>Math.round(+n||0).toLocaleString('en-US');
 const num=(a,b)=>(+a||0)+(+b||0)/100;
 const clean=s=>String(s||'').replace(/\u{1F3C6}/gu,'').trim();
-const j0=u=>fetch(API+u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.json()});
+const j0=(u,o)=>fetch(API+u,o).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.json()});
 // ---- request cache (perf): in-flight dedupe + TTL by endpoint. Live/game-day data gets short TTLs; finished weeks of this season persist in localStorage.
 // URLs carrying ?_= are explicit cache-busts (live loop, ↻) and always hit the network. ↻ clears every cache key.
 const ETW=()=>new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short'}).format(new Date());
 const GD=()=>{const w=ETW();return w==='Sun'||w==='Mon'||w==='Thu'};
+// live standings data (NFL state, this season's league, rosters, scored regular-season weeks): never served from the localStorage copy while
+// Sleeper answers, and the stored copy is only an offline fallback for 30 min. Old copies caused weeks-old W-L records on phones.
+const isLive=u=>u==='state/nfl'||u==='league/'+LEAGUE||u==='league/'+LEAGUE+'/rosters'||(()=>{const m=new RegExp('^league/'+LEAGUE+'/matchups/(\\d+)$').exec(u);if(!m)return false;const c=typeof D!=='undefined'?D.cur:null,st=c&&c.lg.settings||{},pws=+st.playoff_week_start||15;return +m[1]<=Math.min(+st.last_scored_leg||0,pws-1)})();
 function ttlFor(u){const gd=GD(),m=/\/(matchups|transactions)\/(\d+)$/.exec(u),last=D.cur?+D.cur.lg.settings.last_scored_leg||0:0;
   if(u==='state/nfl')return[gd?60e3:6e5,1];
   if(m){const w=+m[2];if(last&&w<last)return[12*36e5,1];return[m[1]==='matchups'?(gd?60e3:5*6e4):(gd?2*6e4:10*6e4),1]}
   if(/\/users$/.test(u))return[36e5,1];if(/\/rosters$/.test(u))return[gd?2*6e4:10*6e4,1];if(/traded_picks$|_bracket$|\/drafts$/.test(u))return[gd?5*6e4:30*6e4,1];
   if(/^league\/\d+$/.test(u))return[gd?2*6e4:10*6e4,1];return null}
 const INF={};const CST={get(k,ls){try{const v=(ls?localStorage:sessionStorage).getItem(k);return v?JSON.parse(v):null}catch(e){return null}},set(k,v,ls){try{(ls?localStorage:sessionStorage).setItem(k,JSON.stringify(v))}catch(e){}}};
-const j=u=>{if(u.indexOf('?_=')>=0)return j0(u);const t=ttlFor(u);if(t){const k='snc:'+u,c=CST.get(k,t[1]);if(c&&Date.now()-c.at<t[0])return Promise.resolve(c.d);
-    return INF[u]||(INF[u]=j0(u).then(d=>{delete INF[u];CST.set(k,{at:Date.now(),d},t[1]);return d},e=>{delete INF[u];if(c)return c.d;throw e}))}
+const j=u=>{if(u.indexOf('?_=')>=0)return j0(u);const t=ttlFor(u);if(t){const k='snc:'+u,c=CST.get(k,t[1]),live=isLive(u);if(!live&&c&&Date.now()-c.at<t[0])return Promise.resolve(c.d);
+    return INF[u]||(INF[u]=j0(u,live?{cache:'no-store'}:undefined).then(d=>{delete INF[u];CST.set(k,{at:Date.now(),d},t[1]);return d},e=>{delete INF[u];if(c&&(!live||Date.now()-c.at<30*6e4))return c.d;throw e}))}
   return INF[u]||(INF[u]=j0(u).finally(()=>{delete INF[u]}))};
 const SS=(()=>{try{sessionStorage.setItem('_t','1');sessionStorage.removeItem('_t');return sessionStorage}catch(e){return null}})();
 async function jc(u){if(u.indexOf(LEAGUE)>=0&&ttlFor(u))return j(u);if(/^draft\//.test(u)){const k='snc:'+u,c=CST.get(k,1);if(c&&Date.now()-c.at<30*864e5)return c.d;const d=await j(u);if(d&&(Array.isArray(d)?d.length:d.status==='complete'))CST.set(k,{at:Date.now(),d},1);return d}const k='sn:'+u;if(SS){const v=SS.getItem(k);if(v)try{return JSON.parse(v)}catch(e){}}const d=await j(u);if(SS)try{SS.setItem(k,JSON.stringify(d))}catch(e){}return d}
@@ -69,6 +72,8 @@ async function values(){const v=await fcValues();D.vState=!v.at||!Object.keys(v.
   if(D.vState==='none')return v;try{const so=await tankOdds();if(so){const slot={},es={};for(const r in so){slot[r]=so[r].slot;es[r]=so[r].eSlot}return Object.assign({},v,{slot,eslot:es,slotSeason:+(await current()).lg.season+1})}}catch(e){console.warn('tank odds',e)}
   return v}
 // ---------------- data model ----------------
+// keep localStorage small: iPhones cap it around 5 MB, and when it's full new Sleeper responses can't be saved.
+try{const OLD=/^snc:league\/(\d+)\/(transactions|matchups)\/\d+$/;for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i),m=k&&OLD.exec(k);if(!m||m[1]===String(LEAGUE))continue;let at=0;try{at=(JSON.parse(localStorage.getItem(k))||{}).at||0}catch(e){}if(Date.now()-at>2*864e5)localStorage.removeItem(k)}}catch(e){}
 const D={};try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.indexOf('sn:s5:')===0||k.indexOf('sn:s6:')===0||k.indexOf('sn:s7:')===0||k.indexOf('sn:s8:')===0||k.indexOf('sn:s9:')===0))localStorage.removeItem(k)}}catch(e){}
 async function chain(){if(D.chain)return D.chain;const cache=LS.get('sn:chain')||{},out=[];let id=LEAGUE;
   while(id&&id!=='0'){let lg=cache[id];if(!lg||lg.status!=='complete'){lg=await j('league/'+id);if(lg.status==='complete')cache[id]=lg}out.push(lg);id=lg.previous_league_id}
@@ -102,9 +107,23 @@ async function season(lg){const done=lg.status==='complete',id=lg.league_id,key=
   const S={id,season:lg.season,done,last,pws,teams:teamsOf(users,rosters),wk,sp,top,trades,drops,adds,pob:(wb||[]).filter(m=>m.t1&&m.t2&&m.w&&(!m.p||m.p===1)).map(m=>[m.t1,m.t2,m.w]),picks,place,champ,name:lg.name};
   if(done&&!LS.set(key,S)){delete S.sp;LS.set(key,S);S.sp=sp}   // storage full: keep the rest, rebuild starter points next time
   return S}
-async function current(){if(D.cur)return D.cur;
+async function current(){if(D.curP)return D.curP;if(D.cur)return D.cur;D.curP=currentLoad().finally(()=>{D.curP=null});return D.curP}
+async function currentLoad(){
   const [state,lg,users,rosters,tp]=await Promise.all([j('state/nfl'),j('league/'+LEAGUE),j('league/'+LEAGUE+'/users'),j('league/'+LEAGUE+'/rosters'),j('league/'+LEAGUE+'/traded_picks').catch(()=>[])]);
-  D.state=state;const T=teamsOf(users,rosters);return D.cur={state,lg,T,tp}}
+  D.state=state;const T=teamsOf(users,rosters);D.cur={state,lg,T,tp};
+  // Records sanity check: Sleeper's roster W-L/PF must equal the results of the scored regular-season weeks. If a stale rosters/league
+  // copy slipped through (offline fallback), rebuild W-L, PF and PA from this season's scored weekly matchups.
+  try{const st=lg.settings||{},up=['in_season','post_season','complete'].includes(lg.status)?Math.min(+st.last_scored_leg||0,+st.playoff_week_start?+st.playoff_week_start-1:14):0;
+    const behind=Object.values(T).some(t=>t.w+t.l+t.t!==up);
+    if(up>0&&behind){const M=await pool(Array.from({length:up},(_,k)=>()=>jc('league/'+LEAGUE+'/matchups/'+(k+1)).catch(()=>null)),6);
+      if(M.every(w=>Array.isArray(w)&&w.length)){const R={};Object.keys(T).forEach(r=>R[r]={w:0,l:0,t:0,pf:0,pa:0});
+        M.forEach(wk=>{const by={};wk.forEach(m=>{if(m.matchup_id!=null)(by[m.matchup_id]=by[m.matchup_id]||[]).push(m)});
+          Object.values(by).forEach(g=>{if(g.length!==2)return;const [a,b]=g,ra=R[a.roster_id],rb=R[b.roster_id];if(!ra||!rb)return;const pa=+a.points||0,pb=+b.points||0;
+            ra.pf+=pa;ra.pa+=pb;rb.pf+=pb;rb.pa+=pa;if(pa>pb){ra.w++;rb.l++}else if(pb>pa){rb.w++;ra.l++}else{ra.t++;rb.t++}})});
+        const bad=Object.keys(T).filter(r=>{const t=T[r],x=R[r];return t.w+t.l+t.t!==x.w+x.l+x.t||Math.abs(t.pf-x.pf)>0.01});
+        if(bad.length){console.warn('standings: Sleeper roster records disagree with weekly results for',bad.length,'teams; using weekly results');
+          bad.forEach(r=>{const t=T[r],x=R[r];t.w=x.w;t.l=x.l;t.t=x.t;t.pf=Math.round(x.pf*100)/100;t.pa=Math.round(x.pa*100)/100});D.recFixed=bad.length}}}}catch(e){console.warn('standings check',e)}
+  return D.cur}
 async function all(){if(D.all)return D.all;return D.all=(async()=>{const ch=await chain();await current();
   const S=await pool(ch.map(lg=>()=>season(lg)),2);S.sort((a,b)=>+a.season-+b.season);
   const ids=new Set();S.forEach(s=>{s.trades.forEach(t=>Object.keys(t.adds).forEach(p=>ids.add(p)));Object.values(s.picks).forEach(p=>ids.add(p[0]));(s.drops||[]).forEach(d=>ids.add(d.pid));Object.values(s.teams).forEach(t=>t.players.forEach(p=>ids.add(p)));s.top.forEach(w=>Object.values(w).forEach(h=>h&&ids.add(h[0])))});
@@ -1023,6 +1042,10 @@ function fullRefresh(silent){if(fullRefresh.busy)return fullRefresh.busy;const b
 {const s=document.querySelector('.brand small');if(s)s.insertAdjacentHTML('afterend','<button type="button" id="rf" aria-label="Refresh scores and stats">↻</button>');const b=$('#rf');if(b)b.addEventListener('click',()=>fullRefresh())}
 {const _ro=route;route=async function(){route.at=Date.now();return _ro.apply(this,arguments)};removeEventListener('hashchange',_ro);addEventListener('hashchange',route)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&route.at&&Date.now()-route.at>15*6e4)fullRefresh(true)});
+// iOS (Safari and the Sleeper in-app browser) can restore a page from the back/forward cache or thaw a frozen tab without re-running JS,
+// which leaves weeks-old standings on screen. Re-pull Sleeper whenever the page comes back.
+addEventListener('pageshow',e=>{if(e.persisted)fullRefresh(true)});
+document.addEventListener('resume',()=>fullRefresh(true));
 (()=>{const sa=navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);if(!sa)return;let y0=null,ind=null;const TH=80;
   const pull=dy=>{if(!ind){ind=document.createElement('div');ind.id='ptr';document.body.appendChild(ind)}ind.style.opacity=Math.min(1,dy/TH);ind.style.transform='translate(-50%,'+Math.min(dy,TH)*0.6+'px) rotate('+dy*3+'deg)';ind.className=dy>=TH?'go':''};
   // deliberate vertical pulls at the very top only; not from horizontal scrollers/inputs; 15s cooldown
