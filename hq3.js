@@ -122,7 +122,9 @@ R.matchups=async(el,arg)=>{
     const blow=mine.filter(g=>!(+g.s===+season&&g.week>=wk)).sort((x,y)=>Math.abs(y.a.p-y.b.p)-Math.abs(x.a.p-x.b.p))[0];
     return{a,b,r,blow,diff:Math.abs(a.proj-b.proj)}});
   const started=cards.some(c=>c.a.pts>0||c.b.pts>0);
-  const gotw=cards.filter(c=>c.a.proj>0&&c.b.proj>0).sort((x,y)=>x.diff-y.diff)[0];
+  let poSet=null;if(wk>=pws){try{const wb=await jc('league/'+LEAGUE+'/winners_bracket');poSet={};(wb||[]).forEach(m=>{if(m.t1!=null)poSet[m.t1]=1;if(m.t2!=null)poSet[m.t2]=1;});}catch(e){poSet=null}}
+  const pool0=cards.filter(c=>c.a.proj>0&&c.b.proj>0),poolPo=poSet?pool0.filter(c=>poSet[c.a.t.rid]&&poSet[c.b.t.rid]):pool0;
+  const gotw=(poolPo.length?poolPo:pool0).sort((x,y)=>x.diff-y.diff)[0];
   const rec=t=>`${t.w}-${t.l}${t.t?'-'+t.t:''}`;
   const card=c=>{const {a,b,r}=c,A=a.t,B=b.t,tie=r.w===r.l;
     const series=!r.n?'First-ever regular-season meeting.':tie?`All-time series tied ${r.w}-${r.l}${r.t?'-'+r.t:''}.`:`${esc(r.w>r.l?A.team:B.team)} leads the all-time series ${Math.max(r.w,r.l)}-${Math.min(r.w,r.l)}${r.t?'-'+r.t:''}.`;

@@ -699,7 +699,7 @@ R.draft=async el=>{const {lg,T,tp}=await current();const wb=await j('league/'+LE
 const BYE_FALLBACK={2026:{CAR:5,KC:5,CIN:6,DET:6,MIA:6,MIN:6,BUF:7,JAX:7,LAC:7,WAS:7,HOU:8,NO:8,NYG:8,SF:8,PIT:9,TEN:9,CHI:10,DEN:10,PHI:10,TB:10,ATL:11,CLE:11,GB:11,LAR:11,NE:11,SEA:11,BAL:13,IND:13,LV:13,NYJ:13,ARI:14,DAL:14}};
 // NFL byes for any season, straight from ESPN's public scoreboard (week.teamsOnBye), cached 14 days. Fallback: the table above (2026 only).
 async function byeMap(season){season=String(season);const k='sn:bye:'+season,c=LS.get(k);if(c&&c.n>=28&&Date.now()-c.at<14*864e5)return c.m;
-  try{const wk=await pool(Array.from({length:18},(_,i)=>()=>fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${i+1}&seasontype=2&dates=${season}`).then(r=>r.ok?r.json():null).catch(()=>null)),6);
+  try{const wk=await pool(Array.from({length:18},(_,i)=>()=>fetch(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${i+1}&seasontype=2&dates=${season}`).then(r=>r.ok?r.json():null).catch(()=>null)),6);
     const m={};wk.forEach((d,i)=>((d&&d.week&&d.week.teamsOnBye)||[]).forEach(t=>{const a=ESPN_FIX[t.abbreviation]||t.abbreviation;m[a]=i+1}));
     const n=Object.keys(m).length;if(n>=28){LS.set(k,{at:Date.now(),m,n});return m}}catch(e){}
   return(c&&c.m)||BYE_FALLBACK[season]||{}}
@@ -933,7 +933,7 @@ const d1=n=>(Math.round((+n||0)*10)/10).toFixed(1);
 const normN=n=>String(n||'').toLowerCase().replace(/[^a-z]/g,'').replace(/(jr|sr|ii|iii|iv)$/,'');
 const etParts=()=>{const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hour12:false}).formatToParts(new Date()).forEach(x=>p[x.type]=x.value);return{wd:p.weekday,h:+p.hour%24}};
 // ESPN public scoreboard (CORS *): game state + fraction of the game left, keyed by Sleeper team abbreviation
-async function nflGames(season,week,bust){const SBU=`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${week}&seasontype=2&dates=${season}`,gj=u=>fetch(u).then(r=>{if(!r.ok)throw new Error('ESPN '+r.status);return r.json()});const sb=await gj(SBU+(bust?'&_='+Date.now():'')).catch(()=>gj(SBU+'&_='+Date.now()+'r'));const g={};
+async function nflGames(season,week,bust){const SBU=`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${week}&seasontype=2&dates=${season}`,gj=u=>fetch(u).then(r=>{if(!r.ok)throw new Error('ESPN '+r.status);return r.json()});const sb=await gj(SBU+(bust?'&_='+Date.now():'')).catch(()=>gj(SBU+'&_='+Date.now()+'r'));const g={};
   (sb.events||[]).forEach(ev=>{const c=ev.competitions[0],st=c.status||ev.status,state=st.type.state,per=st.period||0,clk=st.clock||0;let frac=1;
     if(state==='in'){const el=per<=4?((per-1)*900+(900-clk))/3600:0.985;frac=Math.max(0.015,Math.min(1,1-el))}else if(state==='post')frac=0;
     const info={id:ev.id,kick:new Date(ev.date),state,frac,detail:st.type.shortDetail||''};c.competitors.forEach(x=>{g[ESPN_FIX[x.team.abbreviation]||x.team.abbreviation]=info})});return g}
@@ -948,7 +948,7 @@ async function espnInactives(G,ids,P){if(D.espnOut&&Date.now()-(D.espnAt||0)<5*6
   ids.forEach(id=>{const t=(P[id]||{}).t;if(t&&t!=='FA')(byTeam[t]=byTeam[t]||[]).push(id)});
   const gs={};for(const t in byTeam){const g=G[t];if(!g||g.state==='post'||(g.state==='pre'&&g.kick-now>150*6e4))continue;gs[g.id]=g}
   const gl=Object.values(gs),NS={};if(!gl.length){D.espnOut={};D.espnAt=0;return}const S=await SLIM().catch(()=>null);
-  await pool(gl.map(g=>async()=>{try{const sm=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+g.id).then(r=>r.json());
+  await pool(gl.map(g=>async()=>{try{const sm=await fetch('https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+g.id).then(r=>r.json());
     (sm.injuries||[]).forEach(X=>{const ab=X.team&&(ESPN_FIX[X.team.abbreviation]||X.team.abbreviation),mine=byTeam[ab]||[];if(!mine.length)return;const byE={},byN={};
       (X.injuries||[]).forEach(i=>{const a=i.athlete||{};if(a.id)byE[a.id]=i;byN[normN(a.displayName)]=i});
       mine.forEach(id=>{const e=S&&S.p[id]&&S.p[id].e,hit=(e&&byE[e])||byN[normN((P[id]||{}).n)];if(hit&&/^out$/i.test(hit.status||'')&&hit.date&&Date.parse(hit.date)>=+g.kick-4*36e5)NS[id]={src:'ESPN game-day inactive'}})})}catch(e){}}),4);

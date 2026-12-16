@@ -238,7 +238,7 @@ R.whatif=async(el,arg)=>{const C=await ctx(),{T,M,pws,last,pt,lg,tp}=C;
 async function deadline(){if(deadline.p)return deadline.p;return deadline.p=(async()=>{const {lg,state}=await current(),w=+(lg.settings||{}).trade_deadline||0;
   if(!w||w>18||lg.status!=='in_season')return null;
   const k='sn:dl:'+LEAGUE+':'+w;let d=CST.get(k,1);
-  if(!d||Date.now()-d.at>6*36e5){try{const sb=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${w}&seasontype=2&dates=${lg.season}`).then(r=>r.ok?r.json():null);
+  if(!d||Date.now()-d.at>6*36e5){try{const sb=await fetch(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${w}&seasontype=2&dates=${lg.season}`).then(r=>r.ok?r.json():null);
       const ev=(sb&&sb.events)||[];if(ev.length){const ks=ev.map(e=>+new Date(e.date)).sort((a,b)=>a-b),done=ev.every(e=>((e.competitions[0].status||e.status).type||{}).state==='post');
         d={at:Date.now(),w,lastKick:ks[ks.length-1],end:ks[ks.length-1]+3.5*36e5,done};CST.set(k,d,1)}}catch(e){}}
   if(!d){const cw=+state.week||0;return{w,end:0,passed:cw>w,approx:true}}

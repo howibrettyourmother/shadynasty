@@ -1,0 +1,14 @@
+.po6-g{display:grid;gap:10px}
+@media(min-width:760px){.po6-g{grid-template-columns:1fr 1fr}}
+.po6-b h3{margin:4px 0 6px;font-size:15px}
+.po6-byes{font-size:13px;margin-bottom:6px;opacity:.9}
+.po6-m{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.04);margin:4px 0;font-size:14px}
+.po6-m i{opacity:.6;font-style:normal;font-size:12px}
+.po6-t.wz{color:#f5c542;font-weight:700}
+.po6 small a,.po6 a{color:inherit}
+.lock6{border:1px solid #f5c542;border-radius:12px;padding:10px 12px;margin:8px 0;background:rgba(245,197,66,.07)}
+.lock6 ol{list-style:none;margin:6px 0;padding:0;display:grid;gap:3px}
+@media(min-width:640px){.lock6 ol{grid-template-columns:1fr 1fr}}
+.lock6 li b{display:inline-block;width:38px}
+.lk{font-size:11px;margin-left:3px}
+.po6-link a{color:inherit;text-decoration:none}
