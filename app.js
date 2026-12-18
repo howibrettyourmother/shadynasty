@@ -759,7 +759,7 @@ async function fillTrainer(nd){const {lg,T,state}=await current();const r=(arr,k
 // real rookie mid-draft. Trophy names: Sleeper league.metadata.trophy_loser_banner_text wins when present; this map is the fallback.
 const TOILET_BOWL_TROPHY={2021:'THE APPLEBEES SUPPLEMENTAL DRAFT PICK BONER BOWL PRESENTED BY MAZDA ®',2022:'Arby’s Supplemental 2.13 Draft Pick Boner Bowl Presented by FTX ®',
   2023:'Dunder Mifflin Celebrity Rabies Awareness for the Cure Toilet Bowl Champion',2024:'The Zoolander Bowl for Teams Who Can’t Play Good',
-  2025:'Preparation H® “Ring of Fire” SHADYNASTY Toilet Trophy ft. Pepto-Bismol',2026:'Polymarket "Market Says You\'re Cooked: 99.7% Yes" 2.13 Toilet Bowl'};
+  2025:'Preparation H® “Ring of Fire” SHADYNASTY Toilet Trophy ft. Pepto-Bismol',2026:'Hims® "Can\'t Get It Up" 2.13 Toilet Bowl'};
 const TB_TBA='Trophy name TBA by the Commish';
 // What each champ took with the 2.13 (rookie draft the following May), from Sleeper commissioner transactions: Tebow parked on the
 // champ's roster after the season, then a commish add of the rookie on draft day. 2023's champ dropped Tebow himself and no
@@ -767,6 +767,11 @@ const TB_TBA='Trophy name TBA by the Commish';
 // (ended 5/24/24). Brett says it was neither of the 5/26/24 FA adds (Jaheim Bell, Cade Stover); he's researching it.
 const TB_PICK={2021:'8130',2022:'10857',2023:'Will Shipley',2024:'12499',2025:'13278'};
 const tbName=(season,lg)=>{const m=lg&&lg.metadata&&lg.metadata.trophy_loser_banner_text;const v=m||TOILET_BOWL_TROPHY[season];return v&&v!=='TBD'?v:''};
+// Championship trophy name: Sleeper league.metadata.trophy_winner_banner_text wins whenever the Commish set a custom name;
+// Sleeper's generic default ('SHADYNASTY CHAMPION'), 'TBD' and blanks are ignored, and this map is the fallback.
+const CHAMP_TROPHY={2025:'White Claw “Claw & Order” SHADYNASTY Bowl sponsored by Astroglide®',2026:'GTA VI "Five Stars Wanted" SHADYNASTY Bowl presented by DraftKings®'};
+const champName=(season,lg)=>{const m=String(lg&&lg.metadata&&lg.metadata.trophy_winner_banner_text||'').trim();const custom=m&&!/^(tbd|shadynasty champion)$/i.test(m);const v=custom?m:CHAMP_TROPHY[season];return v||''};
+const champBan=lg=>{const n=champName(lg.season,lg);return n?'<div class="tb-ban ch-ban">'+esc(n)+'</div>':''};
 const TBR={champ:["{T} won the {Y} Toilet Bowl. Best of the worst, and they want a parade for it.","{T}: champion of the losers. The 2.13 is the participation trophy with upside.","{T} ran the table in the bracket nobody watches. Somebody get this man a plunger with a ribbon on it.","{T} won the consolation bracket like it was the Super Bowl. That's the energy we need.","{T}: {Y} Toilet Bowl champ. Peaked in the bracket where the prize is a plaque shaped like a toilet seat."],
  out:["{T} is out of the title hunt. Season over, shoey on deck.","{T} got bounced. Clean out your locker and your browser history.","{T}: eliminated. The dynasty is now a 'dynasty'."],
  tbout:["{T} lost in the Toilet Bowl. Can't even win the losers bracket.","{T} got flushed. Not even good at being bad.","{T} is out of the Toilet Bowl. There is no lower floor. They found one anyway."]};
@@ -787,7 +792,7 @@ async function playoffsHTML(lg,T,live){const id=lg.league_id,pws=+lg.settings.pl
    <div class="tb-prize">🏅 Prize: the <b>supplemental 2.13</b> in the ${+lg.season+1} rookie draft</div>
    ${ch?`<div class="tb-ch">👑 <b>${esc(ch.team)}</b> wins the Toilet Bowl. <span>${esc(pickOf(TBR.champ,'c'+lg.season).replace(/\{T\}/g,ch.team).replace(/\{Y\}/g,lg.season))}</span></div>`:''}
    <div class="br">${bracketHTML(lb||[],T,sc,pws,'tb')}</div></section>
-   <section class="panel"><h2>🏆 ${lg.season} PLAYOFFS</h2><div class="br">${bracketHTML(wb||[],T,sc,pws,'po')}</div>
+   <section class="panel"><h2>🏆 ${lg.season} PLAYOFFS</h2>${champBan(lg)}<div class="br">${bracketHTML(wb||[],T,sc,pws,'po')}</div>
    ${outs.length?`<h3>ELIMINATED</h3><ul class="tb-out">${outs.map(o=>`<li class="rl">${esc(o)}</li>`).join('')}</ul>`:''}</section>`}
 function tbTeaser(lg,T,pt){const seeds=Object.values(T).sort((a,b)=>b.w-a.w||b.pf-a.pf),non=seeds.slice(pt),cut=seeds[pt-1],name=tbName(lg.season,lg);if(!non.length)return'';
   return`<section class="panel tbowl"><h2>🚽 TOILET BOWL RACE: WHO'S PLAYING FOR THE 2.13</h2><div class="tb-ban${name?'':' tba'}">${esc(name||TB_TBA)}</div>
