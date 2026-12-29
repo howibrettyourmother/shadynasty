@@ -14,9 +14,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q edge-tts
-      - run: python3 tools/shady_bowl_vo.py
+      # Offseason cadence: once the championship is decided (tools/season_over.py), scheduled runs happen at most weekly
+      # (Mondays, UTC). Pushes to lines.js / the tool and manual runs always render.
+      - name: offseason cadence
+        id: cadence
+        run: |
+          run=true
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            over=$(python3 tools/season_over.py || echo false)
+            if [ "$over" = "true" ] && [ "$(date -u +%u)" != "1" ]; then run=false; fi
+          fi
+          echo "render=$run"; echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.cadence.outputs.run == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q edge-tts
+      - if: steps.cadence.outputs.run == 'true'
+        run: python3 tools/shady_bowl_vo.py
       - name: commit
+        if: steps.cadence.outputs.run == 'true'
         run: |
           git config user.name 'shadynasty-bot'; git config user.email 'actions@users.noreply.github.com'
           git add -A arcade/shady-bowl/vo

@@ -12,8 +12,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/slim_players.py
+        with: { fetch-depth: 0 }   # offseason cadence checks the last commit that touched data/players.json
+      # Offseason cadence: once the championship is decided (tools/season_over.py), scheduled runs only rebuild
+      # data/players.json when its last commit is 6+ days old, i.e. about weekly. Manual runs (workflow_dispatch) always rebuild.
+      - name: offseason cadence
+        id: cadence
+        run: |
+          over=$(python3 tools/season_over.py || echo false)
+          run=true
+          if [ "$over" = "true" ] && [ "${{ github.event_name }}" = "schedule" ]; then
+            last=$(git log -1 --format=%ct -- data/players.json || echo 0)
+            age_h=$(python3 -c "import time;print((time.time()-int('${last:-0}' or 0))/3600)")
+            if python3 -c "import sys;sys.exit(0 if float('$age_h') < 144 else 1)"; then run=false; fi
+            echo "season over: players file is ${age_h} h old; rebuild=$run"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.cadence.outputs.run == 'true'
+        run: python3 tools/slim_players.py
       - name: commit
+        if: steps.cadence.outputs.run == 'true'
         run: |
           git config user.name 'shadynasty-bot'; git config user.email 'actions@users.noreply.github.com'
           git add data/players.json tools/hist_ids.json

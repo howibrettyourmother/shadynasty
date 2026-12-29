@@ -42,7 +42,13 @@ def stale_checks(page_info):
         age = (time.time() * 1000 - d['at']) / 36e5
         st = get('https://api.sleeper.app/v1/state/nfl')
         msg = 'data/players.json is %.1f h old (week %s, Sleeper says week %s)' % (age, d.get('week'), st.get('week'))
-        if age > 168: fails.append('STALE ' + msg + ': the players workflow has not committed in 7+ days')
+        limit = 168
+        try:   # offseason: the players workflow only rebuilds weekly, so allow 10 days before failing
+            import subprocess
+            if subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'season_over.py')], capture_output=True, text=True, timeout=120).stdout.strip() == 'true':
+                limit = 240; msg += ' (offseason: weekly refresh)'
+        except Exception: pass
+        if age > limit: fails.append('STALE ' + msg + ': the players workflow has not committed in %d+ days' % (limit // 24))
         elif age > 48: warns.append(msg + ': check .github/workflows/players.yml runs')
         elif st.get('season_type') == 'regular' and d.get('week') and st.get('week') and int(d['week']) < int(st['week']): warns.append(msg + ': projections are a week behind')
         else: print('ok   ' + msg)
